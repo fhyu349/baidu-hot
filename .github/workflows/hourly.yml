@@ -1,0 +1,33 @@
+name: 每 10 分钟抓取百度热搜（GitHub 兜底）
+
+on:
+  schedule:
+    # 主采样在 Supabase pg_cron（supabase/01_baidu_cron.sql）。
+    # 这里保留 10 分钟一轮作为兜底：pg_cron 没抓到/被挡时补。
+    # 两边写同一个 baidu_fold()，10 分钟桶主键保证不会重复累加。
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: baidu-hot-10m
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 抓取并折叠
+        # 不落仓库、不存快照；脚本把原始响应交给 Supabase RPC。
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python "scripts/01_抓取_百度热搜.py"
